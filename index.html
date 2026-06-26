@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>智能记账综合管理系统 - 结算清零尊享版</title>
+    <title>智能记账综合管理系统 - 发票动态修改版</title>
     <style>
         :root {
             --primary-color: #3b82f6;
@@ -87,9 +87,14 @@
         th, td { padding: 10px 14px; border-bottom: 1px solid #e2e8f0; vertical-align: middle; }
         th { background-color: #f8fafc; color: #64748b; font-weight: 600; }
         
+        /* 动态发票状态切换下拉框样式 */
+        .invoice-select {
+            padding: 4px 8px; border-radius: 4px; font-size: 11px; font-weight: 500; cursor: pointer; border: none; outline: none;
+        }
+        .invoice-select.yes { background-color: #d1fae5; color: #065f46; }
+        .invoice-select.no { background-color: #fee2e2; color: #991b1b; }
+
         .status-badge { display: inline-block; padding: 3px 7px; border-radius: 4px; font-size: 11px; font-weight: 500; }
-        .status-badge.yes { background-color: #d1fae5; color: #065f46; }
-        .status-badge.no { background-color: #fee2e2; color: #991b1b; }
         .status-badge.dir-out { background-color: #ffedd5; color: #9a3412; }
         .status-badge.dir-in { background-color: #e0f2fe; color: #0369a1; }
         .btn-delete { background: none; border: none; color: var(--danger-color); cursor: pointer; font-size: 12px; }
@@ -119,6 +124,8 @@
         .smart-calc-box { background: #faf5ff; border: 1px solid #f3e8ff; border-radius: 12px; padding: 18px; }
         .smart-calc-box h3 { color: #6b21a8; margin-top: 0; margin-bottom: 12px; font-size: 14px; border-left: 3px solid var(--purple-color); padding-left: 8px; }
         .calc-result-box { background: white; border: 1px dashed #d8b4fe; border-radius: 6px; padding: 12px; margin-top: 12px; font-size: 12px; }
+        
+        .status-select { padding: 2px 5px; font-size: 12px; border-radius: 4px; border: 1px solid #cbd5e1; }
     </style>
 </head>
 <body>
@@ -234,7 +241,7 @@
                                 <th>项目详情描述</th>
                                 <th style="width: 100px;">费用金额</th>
                                 <th style="width: 100px;">付款方式</th>
-                                <th style="width: 90px;">发票情况</th>
+                                <th style="width: 110px;">发票情况 (可随时切换)</th>
                                 <th>备注</th>
                                 <th style="width: 60px;">操作</th>
                             </tr>
@@ -501,7 +508,7 @@
             if(!isNaN(num)) {
                 accountConfig.initBalance = num;
                 localStorage.setItem('hr_acc_config_v11', JSON.stringify(accountConfig));
-                calculateAndRenderAll();
+                calculateAndAll();
             } else { alert("❌ 格式不合规！"); }
         }
     }
@@ -573,6 +580,16 @@
         }
     }
 
+    // 👑 新增动态修改发票的核心逻辑：修改后实时存入数据库并联动刷新全局界面
+    function updateLedgerInvoiceStatus(id, newStatus) {
+        let target = ledgerList.find(item => item.id === id);
+        if (target) {
+            target.invoice = newStatus;
+            localStorage.setItem('hr_ledger_v11', JSON.stringify(ledgerList));
+            calculateAndRenderAll(); // 动态联动刷新所有的筛选、统计和图表
+        }
+    }
+
     function saveAndRefresh() {
         localStorage.setItem('hr_ledger_v11', JSON.stringify(ledgerList));
         localStorage.setItem('hr_direct_v11', JSON.stringify(directList));
@@ -600,7 +617,7 @@
 
     function calculateAndRenderAll() {
         const activeM = document.getElementById('globalMonthFilter').value || thisMonthStr;
-        const sState = settleStateMap[activeM] || "未结算"; // 提前读取本月结算状态
+        const sState = settleStateMap[activeM] || "未结算";
         
         document.querySelectorAll('.nodeMonthText').forEach(el => el.textContent = activeM + '月 ');
         document.getElementById('settingInitLabel').textContent = `￥${accountConfig.initBalance.toFixed(2)}`;
@@ -633,12 +650,11 @@
         else if(percent >= 80) { progressBarFill.style.backgroundColor = 'var(--warning-color)'; document.getElementById('teaBudgetText').style.color = 'var(--warning-color)'; }
         else { progressBarFill.style.backgroundColor = 'var(--primary-color)'; document.getElementById('teaBudgetText').style.color = '#115e59'; }
 
-        // 👑 核心升级逻辑：如果本月处于“已结算”状态，则看板展现上的“待报销金额”强行强制清零
         let mPending = 0;
         if (sState === "未结算") {
             ledgerList.filter(i => i.archiveMonth === activeM).forEach(i => mPending += i.amount);
         } else {
-            mPending = 0; // 已结算时看板数据展现归零
+            mPending = 0; 
         }
 
         let mDirectOut = 0, mDirectIn = 0;
@@ -654,12 +670,11 @@
         document.getElementById('accDirectIn').textContent = `￥${mDirectIn.toFixed(2)}`;
         document.getElementById('accActualBalance').textContent = `￥${calcActualBalance.toFixed(2)}`;
 
-        // 👑 核心升级逻辑：控制报销状态小字副标题的智能显示与隐藏
         const statusSubElement = document.getElementById('accSettleStatus');
         if (sState === "已结算") {
-            statusSubElement.style.display = "none"; // 清零后不再显示报销状态提示
+            statusSubElement.style.display = "none"; 
         } else {
-            statusSubElement.style.display = "block"; // 未结算时保持显示
+            statusSubElement.style.display = "block"; 
             statusSubElement.textContent = `结算状态: 未结算`;
         }
         
@@ -692,6 +707,16 @@
 
         filtered.sort((a,b)=>a.date.localeCompare(b.date)).forEach((item, index) => {
             const tr = document.createElement('tr');
+            
+            // 👑 核心重构：将静态 badge 修改为动态可交互的 select 选择框组件，样式随选择值自适应切换
+            const selectClass = item.invoice === '已开票' ? 'invoice-select yes' : 'invoice-select no';
+            const invoiceSelectHTML = `
+                <select class="${selectClass}" onchange="updateLedgerInvoiceStatus(${item.id}, this.value)">
+                    <option value="已开票" ${item.invoice === '已开票' ? 'selected' : ''}>已开票</option>
+                    <option value="未开票" ${item.invoice === '未开票' ? 'selected' : ''}>未开票</option>
+                </select>
+            `;
+
             tr.innerHTML = `
                 <td style="text-align:center; font-weight:bold; color:var(--gray-color); background:#f8fafc;">${index + 1}</td>
                 <td>${item.date}</td>
@@ -699,7 +724,7 @@
                 <td>${item.detail}</td>
                 <td style="font-weight:bold; color:var(--danger-color);">￥${item.amount.toFixed(2)}</td>
                 <td>${item.payment}</td>
-                <td><span class="status-badge ${item.invoice==='已开票'?'yes':'no'}">${item.invoice}</span></td>
+                <td>${invoiceSelectHTML}</td>
                 <td><span style="color:#64748b; font-size:12px;">${item.remark}</span></td>
                 <td><button class="btn-delete" onclick="deleteLedger(${item.id})">删除</button></td>
             `;
