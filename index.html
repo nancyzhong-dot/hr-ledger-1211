@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>智能记账综合管理系统 - 发票动态修改版</title>
+    <title>智能记账综合管理系统 - 精确小数完美版</title>
     <style>
         :root {
             --primary-color: #3b82f6;
@@ -374,7 +374,7 @@
             <div class="card purple">
                 <div class="card-title"><span class="nodeMonthText"></span> 实际总金额</div>
                 <div class="card-value" id="accActualBalance" style="color:var(--purple-color);">￥0.00</div>
-                <div class="card-sub">⚖️ 公式: 库内金额 + 待报销金额</div>
+                <div class="card-sub">⚖️ 最新财务公式: 库内金额 + 待报销金额 + 直接收入</div>
             </div>
         </div>
 
@@ -508,7 +508,7 @@
             if(!isNaN(num)) {
                 accountConfig.initBalance = num;
                 localStorage.setItem('hr_acc_config_v11', JSON.stringify(accountConfig));
-                calculateAndAll();
+                calculateAndRenderAll();
             } else { alert("❌ 格式不合规！"); }
         }
     }
@@ -580,13 +580,12 @@
         }
     }
 
-    // 👑 新增动态修改发票的核心逻辑：修改后实时存入数据库并联动刷新全局界面
     function updateLedgerInvoiceStatus(id, newStatus) {
         let target = ledgerList.find(item => item.id === id);
         if (target) {
             target.invoice = newStatus;
             localStorage.setItem('hr_ledger_v11', JSON.stringify(ledgerList));
-            calculateAndRenderAll(); // 动态联动刷新所有的筛选、统计和图表
+            calculateAndRenderAll(); 
         }
     }
 
@@ -662,7 +661,8 @@
             if(i.type === '支出') mDirectOut += i.amount; if(i.type === '收入') mDirectIn += i.amount;
         });
 
-        let calcActualBalance = calcVault + mPending;
+        // 实际总金额 = 库内金额 + 待报销金额 + 当月直接收入
+        let calcActualBalance = calcVault + mPending + mDirectIn;
 
         document.getElementById('accVault').textContent = `￥${calcVault.toFixed(2)}`;
         document.getElementById('accPending').textContent = `￥${mPending.toFixed(2)}`;
@@ -708,7 +708,6 @@
         filtered.sort((a,b)=>a.date.localeCompare(b.date)).forEach((item, index) => {
             const tr = document.createElement('tr');
             
-            // 👑 核心重构：将静态 badge 修改为动态可交互的 select 选择框组件，样式随选择值自适应切换
             const selectClass = item.invoice === '已开票' ? 'invoice-select yes' : 'invoice-select no';
             const invoiceSelectHTML = `
                 <select class="${selectClass}" onchange="updateLedgerInvoiceStatus(${item.id}, this.value)">
@@ -865,6 +864,7 @@
         });
     }
 
+    // 渲染图标：保证柱状图与饼图全部按标准的 2 位小数精确渲染，不作四舍五入抹零
     function renderSmartCharts(catData) {
         const colors = ["#8b5cf6", "#3b82f6", "#f59e0b", "#10b981", "#ec4899"];
         const labels = Object.keys(catData); const values = Object.values(catData);
@@ -878,7 +878,7 @@
             const h = (values[i] / maxVal) * 130; const x = startX + i * (barWidth + gap);
             ctxBar.fillStyle = colors[i]; ctxBar.fillRect(x, bottomY - h, barWidth, h);
             ctxBar.fillStyle = "#1e293b"; ctxBar.font = "bold 11px sans-serif"; ctxBar.textAlign = "center";
-            ctxBar.fillText(values[i] > 0 ? "￥" + values[i].toFixed(0) : "0", x + barWidth/2, bottomY - h - 6);
+            ctxBar.fillText(values[i] > 0 ? "￥" + values[i].toFixed(2) : "0.00", x + barWidth/2, bottomY - h - 6);
             ctxBar.fillStyle = "#64748b"; ctxBar.font = "11px sans-serif"; ctxBar.fillText(label, x + barWidth/2, bottomY + 16);
         });
         ctxBar.strokeStyle = "#cbd5e1"; ctxBar.beginPath(); ctxBar.moveTo(20, bottomY); ctxBar.lineTo(380, bottomY); ctxBar.stroke();
@@ -893,7 +893,7 @@
             if(sliceAngle > 0) {
                 ctxPie.fillStyle = colors[i]; ctxPie.beginPath(); ctxPie.moveTo(center, center); ctxPie.arc(center, center, radius, startAngle, startAngle + sliceAngle); ctxPie.closePath(); ctxPie.fill(); startAngle += sliceAngle;
             }
-            const itemHTML = `<div class="legend-item"><div class="legend-dot" style="background:${colors[i]}"></div><span>${label}: <strong>￥${values[i].toFixed(1)}</strong> (${(share * 100).toFixed(1)}%)</span></div>`;
+            const itemHTML = `<div class="legend-item"><div class="legend-dot" style="background:${colors[i]}"></div><span>${label}: <strong>￥${values[i].toFixed(2)}</strong> (${(share * 100).toFixed(1)}%)</span></div>`;
             legendBox.insertAdjacentHTML('beforeend', itemHTML);
         });
         if(totalSum > 0) { ctxPie.fillStyle = "white"; ctxPie.beginPath(); ctxPie.arc(center, center, radius * 0.55, 0, Math.PI * 2); ctxPie.closePath(); ctxPie.fill(); }
